@@ -2,6 +2,7 @@ import 'package:metar_parser_dart/src/present_weather.dart';
 import '../cloud_coverage.dart';
 import 'dart:developer' as developer;
 import '../units/velocity_unit.dart';
+import 'raw_groups.dart';
 
 enum MetarTafRawElement {
   typeMetar,
@@ -212,7 +213,10 @@ class MetarTafRawParser {
   }
 
   /// Parse raw Taf string and returns a list of maps with key/value of each forecast part
-  static List<Map<String, String?>> parseTafRawText(String taf) {
+  static List<Map<String, String?>> parseTafRawText(String taf) => RawGroups.taf(taf);
+
+  /// The former sequential reading, kept for comparison only.
+  static List<Map<String, String?>> parseTafRawTextSequential(String taf) {
     List<Map<String, String?>> result = [];
     // Split the whole Taf in segments of each change (forecast)
     var segments = _segmentTaf(taf.startsWith("TAF ") ? "$taf " : "TAF $taf ");

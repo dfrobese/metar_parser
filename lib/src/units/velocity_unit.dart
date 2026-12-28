@@ -8,7 +8,8 @@ enum VelocityUnit {
 
   /// Create object from string
   factory VelocityUnit.parse(String str) {
-    var cl = VelocityUnit.values.firstWhere((e) => e.name == str.toUpperCase(), orElse: () => VelocityUnit.KT);
+    final name = str.toUpperCase() == 'KMH' ? 'KPH' : str.toUpperCase();
+    var cl = VelocityUnit.values.firstWhere((e) => e.name == name, orElse: () => VelocityUnit.KT);
     return cl;
   }
 

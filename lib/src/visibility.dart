@@ -22,6 +22,12 @@ class Visibility {
           //r'(?<unit>SM)|(?<meters>\d{4})(?:\s(?<metersMax>\d{4}))?' // Meters with optional range
     );
 
+    // Kilometres (13KM, some Pacific stations).
+    final km = RegExp(r'^(\d{1,2})KM\b').firstMatch(tafString.trim());
+    if (km != null) {
+      return Visibility(double.parse(km[1]!) * 1000, DistanceUnit.M, false);
+    }
+
     final match = visibilityRegex.firstMatch(tafString);
 
     if (match == null) {

@@ -1,5 +1,4 @@
 
-import 'package:metar_parser_dart/src/cloud_coverage.dart';
 import 'package:metar_parser_dart/src/rvr.dart';
 import '../../metar_parser_dart.dart';
 import '../cloud_stack.dart';
@@ -9,6 +8,7 @@ import '../units/distance_unit.dart';
 import '../visibility.dart';
 import '../wind.dart';
 import 'metar_raw_parser.dart';
+import 'raw_groups.dart';
 import '../extension/date_time.dart';
 
 class MetarRaw implements FlightCategoryRelated {
@@ -38,32 +38,31 @@ class MetarRaw implements FlightCategoryRelated {
   }
 
   /// Parese a raw Metar text and give back a map of items found
-  static Map<String, String?> _parseMetarRawText(String metar) {
-    Map<String, String?> parsedMetar = {"raw": metar.trim()};
-    String remaining = metar + "\n"; // Add CR als end marker
-    for (var element in MetarTafRawElement.metarSequence) {
-      final match = RegExp(element.regExpString).firstMatch(remaining);
-      if (match != null && match.start == 0) {
-        parsedMetar[element.name] = match.group(0)?.trim();
-        remaining =
-            remaining.substring(match.end).trimLeft(); // keep end marker
-      }
-    }
-    // Exit if no match is found in current remaining string
-    return parsedMetar;
-  }
+  static Map<String, String?> _parseMetarRawText(String metar) => RawGroups.metar(metar);
+
+  /// Groups that were not recognised (station or national additions), or
+  /// null when every group was read.
+  String? get unknownGroups => data[RawGroups.unknownKey];
 
   /// raw string in whole
   String get raw => (data["raw"] ?? "").trim();
 
   /// get wind parameters
-  late final Wind? wind = Wind.parse("${data[MetarTafRawElement.windGusts.name]??""} ${data[MetarTafRawElement.windVaries.name]??""}".trim());
+  /// null when the report has no (readable) wind group.
+  late final Wind? wind = data[MetarTafRawElement.windGusts.name] == null
+      ? null
+      : Wind.tryParse("${data[MetarTafRawElement.windGusts.name]} ${data[MetarTafRawElement.windVaries.name] ?? ""}");
   /// weather text
-  late final List<String>? _wx_list = (data[MetarTafRawElement.weatherMetar.name]??"").split(" ");
+  late final List<String>? _wx_list = data[MetarTafRawElement.weatherMetar.name]?.split(" ");
   /// Decoded weather or null if not reported
   late final List<PresentWeather>? weather = _wx_list != null ? _wx_list!.map((e) =>  PresentWeather.parse(e)).toList() : null;
   /// cloud information
-  late final CloudStack ?sky_condition = CloudStack.fromRaw(data[MetarTafRawElement.clouds.name]??CloudCoverage.SKC.name); // parsed value or SKC as default
+  /// null when the report has no cloud group: unknown, not clear.
+  late final CloudStack ?sky_condition = data[MetarTafRawElement.clouds.name] == null
+      ? null
+      : _stackOrNull(CloudStack.fromRaw(data[MetarTafRawElement.clouds.name]!));
+  // `///TCU`, `BKN///`: cloud groups without a height say nothing usable.
+  static CloudStack? _stackOrNull(CloudStack s) => s.isEmpty ? null : s;
   /// Horizontal visibility
   late final Visibility ?visibility =  _parseVisibility(data[MetarTafRawElement.visibility.name]);
   ///  RVR
@@ -73,11 +72,17 @@ class MetarRaw implements FlightCategoryRelated {
     if  (raw == "////")  {
       return null;
     } else if(raw != null) {
-      return Visibility.parse(raw);
-    } else {
-      // default on METAR beginning if no value is given
+      try {
+        return Visibility.parse(raw);
+      } on ArgumentError {
+        return null;
+      }
+    } else if ((data[MetarTafRawElement.clouds.name] ?? '').contains('CAVOK')) {
+      // CAVOK: 10 km or more, as P6SM
       return Visibility(6.0, DistanceUnit.SM, true);
     }
+    // no visibility group: unknown
+    return null;
   }
 
   /// Flightcategory related
