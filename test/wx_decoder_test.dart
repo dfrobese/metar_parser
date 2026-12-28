@@ -117,6 +117,29 @@ void main() {
       expect(t.periods[2].flightCategory, FlightCategory.LIFR);
     });
 
+    test('forecast groups in any order are put in TAF order first', () {
+      // TAF EDDV 280500Z 2806/2906 28012KT 9999 OVC007 BECMG 2806/2808 SCT020 BKN040
+      // TEMPO 2811/2816 28015G25KT, delivered newest first as aviationweather.gov does.
+      String f(String from, String to, String body) =>
+          '<forecast><fcst_time_from>$from</fcst_time_from><fcst_time_to>$to</fcst_time_to>$body</forecast>';
+      final taf = '<TAF><raw_text>TAF EDDV 280500Z 2806/2906 28012KT 9999 OVC007 BECMG 2806/2808 SCT020 BKN040 '
+          'TEMPO 2811/2816 28015G25KT</raw_text><station_id>EDDV</station_id>'
+          '<issue_time>2026-12-28T05:00:00.000Z</issue_time><valid_time_from>2026-12-28T06:00:00.000Z</valid_time_from>'
+          '<valid_time_to>2026-12-29T06:00:00.000Z</valid_time_to><latitude>52.466</latitude><longitude>9.68</longitude>'
+          '${f('2026-12-28T11:00:00.000Z', '2026-12-28T16:00:00.000Z', '<change_indicator>TEMPO</change_indicator><wind_dir_degrees>280</wind_dir_degrees><wind_speed_kt>15</wind_speed_kt><wind_gust_kt>25</wind_gust_kt>')}'
+          '${f('2026-12-28T06:00:00.000Z', '2026-12-29T06:00:00.000Z', '<change_indicator>BECMG</change_indicator><sky_condition sky_cover="SCT" cloud_base_ft_agl="2000"/><sky_condition sky_cover="BKN" cloud_base_ft_agl="4000"/>')}'
+          '${f('2026-12-28T06:00:00.000Z', '2026-12-29T06:00:00.000Z', '<wind_dir_degrees>280</wind_dir_degrees><wind_speed_kt>12</wind_speed_kt><visibility_statute_mi>6+</visibility_statute_mi><sky_condition sky_cover="OVC" cloud_base_ft_agl="700"/>')}'
+          '</TAF>';
+      final t = AwcDecoder.tafs(_doc(taf)).items.single;
+      expect(t.periods.map((p) => p.change), ['BASE', 'BECMG', 'TEMPO']);
+      expect(t.periods[0].flightCategory, FlightCategory.IFR); // OVC007
+      expect(t.periods[1].flightCategory, FlightCategory.VFR); // BKN040
+      expect(t.periods[2].flightCategory, FlightCategory.VFR); // only wind: BKN040 stays
+      final noon = t.prevailingAt(DateTime.utc(2026, 12, 28, 13))!;
+      expect(noon.change, 'BECMG');
+      expect(noon.ceilingFt, 4000);
+    });
+
     test('prevailing period and next change', () {
       final t = AwcDecoder.tafs(_doc(_eddvTaf)).items.single;
       final noon = DateTime.utc(2026, 11, 8, 14);

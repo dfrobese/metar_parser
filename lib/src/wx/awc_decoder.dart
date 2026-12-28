@@ -113,7 +113,16 @@ class AwcDecoder {
   /// The periods of a TAF, each with the flight category of the conditions
   /// in force during it: a BASE or FM period sets them, BECMG changes the
   /// values it names, TEMPO and PROB deviate from them without changing them.
-  static List<WxTafPeriod> _periods(List<XmlElement> forecasts) {
+  ///
+  /// aviationweather.gov sends the forecast groups in no fixed order, so they
+  /// are put in TAF order first: by start time, and at the same start BASE,
+  /// FM, BECMG before TEMPO and PROB (a BECMG from the start of validity
+  /// changes the base, not the other way round).
+  static List<WxTafPeriod> _periods(List<XmlElement> unordered) {
+    final forecasts = tafOrder<XmlElement>(unordered,
+        from: (f) => DateTime.parse(_text(f, 'fcst_time_from')!),
+        change: (f) =>
+            _text(f, 'change_indicator') ?? (_int(f, 'probability') != null ? 'PROB' : 'BASE'));
     int? prevailingVis;
     List<WxCloud>? prevailingClouds;
     final periods = <WxTafPeriod>[];
@@ -153,6 +162,25 @@ class AwcDecoder {
       ));
     }
     return periods;
+  }
+
+  /// [items] in TAF order: by [from], then BASE, FM, BECMG, the rest (TEMPO,
+  /// PROB, INTER); equal ones keep their order.
+  static List<T> tafOrder<T>(List<T> items,
+      {required DateTime Function(T) from, required String Function(T) change}) {
+    int rank(String c) {
+      final i = const ['BASE', 'FM', 'BECMG'].indexOf(c.toUpperCase());
+      return i < 0 ? 3 : i;
+    }
+
+    final order = List<int>.generate(items.length, (i) => i);
+    order.sort((a, b) {
+      final byTime = from(items[a]).compareTo(from(items[b]));
+      if (byTime != 0) return byTime;
+      final byRank = rank(change(items[a])).compareTo(rank(change(items[b])));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    });
+    return [for (final i in order) items[i]];
   }
 
   /// One `<Station>` element; null unless it issues a METAR or TAF.
