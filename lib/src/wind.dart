@@ -33,7 +33,7 @@ class Wind {
   /// Parses a TAF wind string into a Wind object.
   factory Wind.parse(String tafWindString) {
     final RegExp windRegex = RegExp(
-    r'(?<variable>VRB)|(?<direction>\d{3})(?<speed>P?\d{2})(?:G(?<gust>P?\d{2}))?(?<unit>KT|MPS|KPH)(?: (?<dir_from>\d{3})V(?<dir_to>\d{3}))?',
+    r'(?<direction>\d{3}|VRB)(?<speed>P?\d{2,3})(?:G(?<gust>P?\d{2,3}))?(?<unit>KT|MPS|KPH|KMH)(?: (?<dir_from>\d{3})V(?<dir_to>\d{3}))?',
     );
 
     final match = windRegex.firstMatch(tafWindString);
@@ -42,7 +42,7 @@ class Wind {
        throw ArgumentError('Invalid TAF wind string: $tafWindString');
     }
 
-    final isVariable = match.namedGroup('variable') != null;
+    final isVariable = match.namedGroup('direction') == 'VRB';
     final direction = isVariable ? 0 : int.parse(match.namedGroup('direction')!);
     final speedGroup = match.namedGroup('speed')!;
     final gustGroup = match.namedGroup('gust');
@@ -73,6 +73,20 @@ class Wind {
   }
 
 
+
+  /// The wind of a raw group (`24012G25KT`, `VRB03KT`, optionally followed
+  /// by ` 200V280`), or null when there is none or it is not reported
+  /// (`/////KT`).
+  static Wind? tryParse(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      return Wind.parse(raw.trim());
+    } on ArgumentError {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// Return true if gusty wind condition
   bool get isGusty => (gust != null && gust! > 0);

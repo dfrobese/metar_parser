@@ -30,9 +30,18 @@ enum FlightCategory {
      if (limit == null && lowest == null) {
        return FlightCategory.NONE;
      } else if (limit == null && lowest != null) {
-        return  (lowest < 500) ? FlightCategory.LIFR : FlightCategory.NONE;
+        // No visibility (not reported): from the ceiling alone, as AWC does.
+        if (lowest < 500) return FlightCategory.LIFR;
+        if (lowest < 1000) return FlightCategory.IFR;
+        if (lowest <= 3000) return FlightCategory.MVFR;
+        return FlightCategory.VFR;
      } else if (lowest == null && limit != null) {
-       return  (limit < 1) ? FlightCategory.LIFR : FlightCategory.NONE;
+       // No cloud information (e.g. an automatic station without ceilometer):
+       // from the visibility alone, as AWC does.
+       if (limit < 1) return FlightCategory.LIFR;
+       if (limit < 3) return FlightCategory.IFR;
+       if (limit <= 5) return FlightCategory.MVFR;
+       return FlightCategory.VFR;
      }
 
      if (limit! < 1 || lowest! < 500) {

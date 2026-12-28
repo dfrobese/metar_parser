@@ -61,9 +61,12 @@ class ForecastRaw implements FlightCategoryRelated {
   }
 
   /// get wind parameters
-  late final Wind? wind = Wind.parse("${data[MetarTafRawElement.windGusts.name]??""} ${data[MetarTafRawElement.windVaries.name]??""}".trim());
+  /// null when the group has no (readable) wind.
+  late final Wind? wind = data[MetarTafRawElement.windGusts.name] == null
+      ? null
+      : Wind.tryParse("${data[MetarTafRawElement.windGusts.name]} ${data[MetarTafRawElement.windVaries.name] ?? ""}");
   /// weather text
-  late final List<String>? _wx_list = (data[MetarTafRawElement.weatherTaf.name]??"").split(" ");
+  late final List<String>? _wx_list = data[MetarTafRawElement.weatherTaf.name]?.split(" ");
   /// Decoded weather or null if not reported
   late final List<PresentWeather>? weather = _wx_list != null ? _wx_list!.map((e) =>  PresentWeather.parse(e)).toList() : null;
   /// cloud information
@@ -107,25 +110,24 @@ class ForecastRaw implements FlightCategoryRelated {
     if  (raw == "////")  {
       return null;
     } else if (raw != null) {
-      return Visibility.parse(raw);
-    } else if (this.changeIndicator == ChangeIndicator.TAF) {
-      // default on TAF beginning if no value is given
-      return Visibility(6.0, DistanceUnit.SM, true);
+      try {
+        return Visibility.parse(raw);
+      } on ArgumentError {
+        return null;
+      }
     } else if (sky_condition != null && sky_condition!.length > 0 && sky_condition!.first.coverage == CloudCoverage.CAVOK) {
-      // if CAVOK set to P6SM
+      // CAVOK: 10 km or more, as P6SM
       return Visibility(6.0, DistanceUnit.SM, true);
     }
+    // no visibility group: unknown (a change group keeps the one before)
     return null;
   }
 
   CloudStack? _parseCloudStack(String? raw) {
-    if (raw != null) {
-      return CloudStack.fromRaw(raw);
-    } else if (this.changeIndicator == ChangeIndicator.TAF) {
-    // default on TAF beginning if no value is given
-       return CloudStack.fromRaw(CloudCoverage.SKC.name);
-    }
-    return null;
+    // no cloud group: unknown, not clear (a change group keeps the one before)
+    if (raw == null) return null;
+    final stack = CloudStack.fromRaw(raw);
+    return stack.isEmpty ? null : stack; // `///TCU`, `BKN///`: no usable height
   }
 
   /// Flightcategory related
