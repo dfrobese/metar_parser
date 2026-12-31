@@ -47,7 +47,7 @@ class TafRaw {
 
   /// Sorted list of forecasts by fcstTimeFrom, then fcstTimeTo, then ChangeIndicator
   late final List<ForecastRaw> forecasts = (() {
-    final List<ForecastRaw> list = List.from(data.map((e) => ForecastRaw.fromMap(e)));
+    final List<ForecastRaw> list = List.from(data.map((e) => ForecastRaw.fromMap(e, reference: issueTime)));
     FlightCategory.calculateFlightCategories(list);
     return list;
   })();

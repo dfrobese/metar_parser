@@ -27,7 +27,10 @@ class ForecastRaw implements FlightCategoryRelated {
         required this.data});
 
   /// create forecast object from a given key/value map created by the parser
-  factory ForecastRaw.fromMap(Map<String, String?> data) {
+  ///
+  /// Days in the groups are dated near [reference], the issue time of the
+  /// TAF (now if not given), so a TAF across the end of a month keeps order.
+  factory ForecastRaw.fromMap(Map<String, String?> data, {DateTime? reference}) {
     var changeText = data[MetarTafRawElement.change_indicator.name] ?? 'TAF';
     // parse change indicator
     final map = _parseIndicator(changeText);
@@ -35,7 +38,11 @@ class ForecastRaw implements FlightCategoryRelated {
     final changeIndicator = ChangeIndicator.parse(map["indicator"]!);
     // From indicator
     if (changeIndicator == ChangeIndicator.FM) {
-      final from = DateTimeExtension.parseIssueTime(map["value"]!);
+      final v = map["value"]!;
+      final from = RegExp(r'^\d{6}').hasMatch(v)
+          ? DateTimeExtension.nearestDay(int.parse(v.substring(0, 2)), int.parse(v.substring(2, 4)),
+              int.parse(v.substring(4, 6)), reference ?? DateTime.now())
+          : DateTimeExtension.parseIssueTime(v);
       return ForecastRaw(
           fcstTimeFrom: from,
           fcstTimeTo: from.add(Duration(hours: 12)), // interims setting
@@ -50,7 +57,7 @@ class ForecastRaw implements FlightCategoryRelated {
         : 100;
     // endurance
     final endurance = data[MetarTafRawElement.endurance.name] ?? '0000/0000';
-    final validTimes = DateTimeExtension.parseValidTimes(endurance);
+    final validTimes = DateTimeExtension.parseValidTimes(endurance, reference: reference);
 
     return ForecastRaw(
         fcstTimeFrom: validTimes[0],
